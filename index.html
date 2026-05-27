@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Edu Box — Admin</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .metrics-grid { display: grid; grid-template-columns: repeat(3,1fr); gap:16px; margin-bottom:20px; }
+    .metric-card { background:#fff; border-radius:12px; padding:18px; box-shadow:0 8px 20px rgba(0,0,0,0.06); }
+    .metric-card .label{ color:#888; font-size:13px }
+    .metric-card .value{ font-size:28px; font-weight:700; margin-top:8px }
+    .dashboard-grid { display:grid; grid-template-columns:1fr 320px; gap:24px }
+    .summary-list { display:flex; flex-direction:column; gap:12px }
+    .next-booking { background:#fff; padding:18px; border-radius:12px; box-shadow:0 8px 20px rgba(0,0,0,0.06) }
+    .clear-small {
+      position: absolute;
+      top: -12px;
+      right: 16px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      font-size: 13px;
+      box-shadow: 0 8px 18px rgba(102,126,234,0.25);
+      cursor: pointer;
+    }
+    .clear-small:hover { transform: translateY(-2px); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Admin Dashboard</h1>
+    <div id="login-card" class="summary-card">
+      <p>Please enter the admin password to view bookings.</p>
+      <input type="password" id="admin-password" placeholder="Admin password" style="width:100%; padding:12px; margin:12px 0; border:1px solid #ddd; border-radius:8px;" />
+      <div style="display:flex; gap:8px;">
+        <button class="confirm-btn" id="admin-login">Unlock</button>
+        <button class="confirm-btn" id="admin-logout" style="background:#eee; color:#333;">Cancel</button>
+      </div>
+      <p id="login-error" class="hint" style="color:#c0392b; display:none; margin-top:8px;"></p>
+    </div>
+
+    <div id="admin-panel" class="hidden">
+      <div class="metrics-grid metrics-grid-3">
+        <div class="metric-card"><div class="label">Total Bookings</div><div class="value" id="metric-total">0</div></div>
+        <div class="metric-card"><div class="label">Upcoming</div><div class="value" id="metric-upcoming">0</div></div>
+        <div class="metric-card"><div class="label">Next Booking</div><div class="value" id="metric-next">No upcoming</div></div>
+      </div>
+
+      <div class="dashboard-grid">
+        <div>
+          <div class="next-booking" style="position:relative;">
+            <div style="font-weight:600; margin-bottom:8px;">Upcoming bookings</div>
+            <button id="clear-bookings" class="clear-small">Clear all</button>
+            <div id="admin-list" class="summary-list"></div>
+          </div>
+        </div>
+        <div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var ADMIN_PASSWORD = 'eduboxadmin';
+    function getAdminBookings(){ return JSON.parse(localStorage.getItem('eduBoxBookings')||'[]'); }
+    function parseBookingDateTime(dateKey, timeStr){
+      var p=dateKey.split('-');var y=parseInt(p[0],10),m=parseInt(p[1],10)-1,d=parseInt(p[2],10);
+      var tp=timeStr.split(' '),hm=tp[0].split(':'),hrs=parseInt(hm[0],10),min=parseInt(hm[1],10),amp=(tp[1]||'').toUpperCase();
+      if(amp==='PM'&&hrs!==12)hrs+=12; if(amp==='AM'&&hrs===12)hrs=0; return new Date(y,m,d,hrs,min);
+    }
+    function computeMetrics(bookings){
+      var now=new Date();now.setSeconds(0);now.setMilliseconds(0);var total=bookings.length,upcoming=0,next=null;
+      bookings.forEach(function(b){ try{var dt=parseBookingDateTime(b.date,b.time); if(dt>=now){upcoming++; if(!next||dt<next.dt) next={dt:dt,booking:b};}}catch(e){} });
+      return {total:total,upcoming:upcoming,next:next};
+    }
+    function renderDashboard(){ var bookings=getAdminBookings(); var m=computeMetrics(bookings); document.getElementById('metric-total').textContent=m.total; document.getElementById('metric-upcoming').textContent=m.upcoming; document.getElementById('metric-next').textContent=m.next?(m.next.booking.date+' '+m.next.booking.time):'No upcoming'; renderList(bookings); }
+    function renderList(bookings){ var list=document.getElementById('admin-list'); list.innerHTML=''; if(!bookings.length){ list.innerHTML='<div style="color:#777;">No bookings yet.</div>'; return;} bookings.sort(function(a,b){var da=parseBookingDateTime(a.date,a.time),db=parseBookingDateTime(b.date,b.time); return da-db;}); bookings.forEach(function(b){ var card=document.createElement('div'); card.className='summary-card'; card.style.padding='12px'; card.style.display='flex'; card.style.justifyContent='space-between'; card.style.alignItems='center'; card.innerHTML='<div><div style="font-weight:600;">'+b.date+' • '+b.time+'</div><div style="font-size:13px;color:#555;">'+b.name+' — '+b.device+'</div></div><div style="font-size:12px;color:#777;text-align:right;">'+(b.faculty||'')+'<br/>'+ (b.phone||'') +'</div>'; list.appendChild(card); }); }
+    function clearBookings(){ if(confirm('Clear all saved bookings?')){ localStorage.removeItem('eduBoxBookings'); renderDashboard(); } }
+    function showAdminPanel(){ document.getElementById('login-card').classList.add('hidden'); document.getElementById('admin-panel').classList.remove('hidden'); renderDashboard(); document.getElementById('clear-bookings').addEventListener('click', clearBookings); }
+    document.addEventListener('DOMContentLoaded', function(){
+      document.getElementById('admin-login').addEventListener('click', function(){
+        var entered = document.getElementById('admin-password').value || '';
+        var trimmed = entered.trim();
+        console.debug('Admin login attempt:', trimmed);
+        if (trimmed === ADMIN_PASSWORD) {
+          showAdminPanel();
+        } else {
+          var error = document.getElementById('login-error');
+          error.textContent = 'Incorrect password. Please try again.';
+          error.style.display = 'block';
+        }
+      });
+
+      document.getElementById('admin-password').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') document.getElementById('admin-login').click(); });
+      document.getElementById('admin-logout').addEventListener('click', function(){ document.getElementById('admin-password').value = ''; document.getElementById('login-error').style.display = 'none'; });
+    });
+  </script>
+</body>
+</html>
